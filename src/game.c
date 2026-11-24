@@ -266,4 +266,28 @@ int ims_TileQueue_makeContig( ims_TileQueue* queue ) {
    }
 }
 
+//reimplementation of `rapid_mix` from rapidhash by Nicolas De Carli <github.com/Nicoshev/rapidhash/>
+u64 rapid_mix( u64 a, u64 b ) {
+   //var decls
+   u128 prod;
+   u64 res;
+   u64 lo;
+   u64 hi;
+   //128-bit multiplication
+   prod  = a;
+   prod *= b;
+   lo = (u64)  prod;
+   hi = (u64)( prod >> 64 );
+   //xor upper and lower bits
+   res  = lo ^ hi;
+   //xor with inputs
+   res ^= a;
+   res ^= b;
+   //return
+   return res;
+}
+u64 rand64_3( u64 seed, u64 secret1, u64 secret2 ) {
+   return seed ^ rapid_mix( seed ^ secret2, secret1 );
+}
+
 #endif

@@ -3,14 +3,16 @@
 
 #include <stdint.h>
 
-typedef  uint8_t u8;
-typedef uint16_t u16;
-typedef uint32_t u32;
-typedef uint64_t u64;
-typedef   int8_t s8;
-typedef  int16_t s16;
-typedef  int32_t s32;
-typedef  int64_t s64;
+typedef     uint8_t u8;
+typedef    uint16_t u16;
+typedef    uint32_t u32;
+typedef    uint64_t u64;
+typedef __uint128_t u128;
+typedef      int8_t i8;
+typedef     int16_t i16;
+typedef     int32_t i32;
+typedef     int64_t i64;
+typedef  __int128_t i128;
 
 typedef struct ims_Tile ims_Tile;
 typedef struct ims_Game ims_Game;
@@ -63,12 +65,12 @@ struct ims_Game {
    //game data
    ims_Tile* curr; //currently selected tile (cursor)
    struct {
-      u64 x; //x coordinate of curr
-      u64 y; //y coordinate of curr
+      i64 x; //x coordinate of curr
+      i64 y; //y coordinate of curr
    } pos;
    struct {
-      u64 x; //x coordinate of the center of the screen
-      u64 y; //y coordinate of the center of the screen
+      i64 x; //x coordinate of the center of the screen
+      i64 y; //y coordinate of the center of the screen
    } view;
    u8 live : 1; //is the player alive
    u64 revTileCount; //number of revealed tiles
@@ -126,8 +128,9 @@ ims_TilePage* ims_TilePage_new();
 
 int ims_Game_handleInput( ims_Game*, ims_Input );
 
-ims_Tile* ims_Game_getTile( u64 x, u64 y );
+ims_Tile* ims_Game_getTileAbs( ims_Game*, i64 x, i64 y ); //get tile by absolute position
+ims_Tile* ims_Game_getTileRel( ims_Game*, i64 x, i64 y ); //get tile by relative position (offeset from curr)
 
-u64 rand64_3( u64, u64, u64 );
+u64 rand64_3( u64, u64, u64 ); //based on rapidhash (rapid_mix and rapid_mum)
 
 #endif

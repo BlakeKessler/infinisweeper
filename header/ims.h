@@ -2,6 +2,7 @@
 #define IMS_TYPES_H
 
 #include <stdint.h>
+#include <pthread.h>
 
 typedef     uint8_t u8;
 typedef    uint16_t u16;
@@ -21,7 +22,9 @@ typedef struct ims_TilePage ims_TilePage;
 typedef struct ims_TilePageHeader ims_TilePageHeader;
 typedef struct ims_TileQueue ims_TileQueue;
 
-typedef s8 ims_Input;
+typedef i8 ims_Input;
+
+#define TODO __builtin_trap()
 
 #define IMS_DIR_RIGHT      0
 #define IMS_DIR_UP_RIGHT   1
@@ -61,6 +64,17 @@ struct ims_Tile {
    u8 isvis : 1; //is visible (on screen)
 };
 
+struct ims_TileAlloc { //linked list of tile page nodes
+   ims_TilePage* head;
+   ims_TilePage* curr;
+};
+struct ims_TileQueue {
+   ims_Tile** base;
+   u64 cap; //maximum possible number of elements
+   u64 len; //number of elements
+   u64 begin; //pop index
+   u64 end; //push index
+};
 struct ims_Game {
    //game data
    ims_Tile* curr; //currently selected tile (cursor)
@@ -92,22 +106,7 @@ struct ims_Game {
    int  infd; //input file descriptor
    int outfd; //output file descriptor
 };
-struct ims_TileQueue {
-   ims_Tile** base;
-   u64 cap; //maximum possible number of elements
-   u64 len; //number of elements
-   u64 begin; //pop index
-   u64 end; //push index
-};
 
-struct ims_TileAlloc { //linked list of tile page nodes
-   ims_TilePage* head;
-   ims_TilePage* curr;
-};
-struct ims_TilePage { //header-prefixed vector of tiles used as a bump allocator
-   ims_TilePageHeader header;
-   ims_Tile tiles[];
-};
 struct ims_TilePageHeader {
    ims_TilePage* nextPage;
    ims_TilePage* prevPage;
@@ -115,21 +114,25 @@ struct ims_TilePageHeader {
    u32 rem; //the number of tiles remaining to be allocated
    ims_Tile* curr; //the next tile that will be returned
 };
+struct ims_TilePage { //header-prefixed vector of tiles used as a bump allocator
+   ims_TilePageHeader header;
+   ims_Tile tiles[];
+};
 
 int ims_Game_init( ims_Game*, u32 threadCount, u64 seed, float propMine, int prio /*for pthread_setschedprio*/ );
 int ims_Game_free( ims_Game* );
 int ims_Game_revealTile( ims_Game*, ims_Tile* );
+ims_Tile* ims_Game_getTileAbs( ims_Game*, i64 x, i64 y ); //get tile by absolute position
+ims_Tile* ims_Game_getTileRel( ims_Game*, i64 x, i64 y ); //get tile by relative position (offeset from curr)
+int ims_Game_handleInput( ims_Game*, ims_Input );
+
 int ims_TileQueue_push( ims_TileQueue*, ims_Tile* );
 ims_Tile* ims_TileQueue_pop( ims_TileQueue* );
 int ims_TileQueue_realloc( ims_TileQueue* );
 int ims_TileQueue_makeContig( ims_TileQueue* );
+
 ims_Tile* ims_TileAlloc_alloc( ims_TileAlloc* );
 ims_TilePage* ims_TilePage_new();
-
-int ims_Game_handleInput( ims_Game*, ims_Input );
-
-ims_Tile* ims_Game_getTileAbs( ims_Game*, i64 x, i64 y ); //get tile by absolute position
-ims_Tile* ims_Game_getTileRel( ims_Game*, i64 x, i64 y ); //get tile by relative position (offeset from curr)
 
 u64 rand64_3( u64, u64, u64 ); //based on rapidhash (rapid_mix and rapid_mum)
 

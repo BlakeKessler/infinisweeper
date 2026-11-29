@@ -5,6 +5,8 @@
 
 #include <unistd.h>
 #include <sys/mman.h>
+#include <errno.h>
+#include <string.h>
 
 #include <assert.h>
 
@@ -17,7 +19,7 @@ ims_Tile* ims_TileAlloc_alloc( ims_TileAlloc* alloc ) {
    assert( alloc->head );
    assert( alloc->curr );
    //check that there is space left on the current page
-   if ( alloc->curr->rem ) {
+   if ( alloc->curr->header.rem ) {
       page = alloc->curr;
    }
    else {
@@ -25,13 +27,13 @@ ims_Tile* ims_TileAlloc_alloc( ims_TileAlloc* alloc ) {
       page = ims_TilePage_new();
       if ( !page ) { return NULL; }
       //push page to page list
-      page->prevPage = alloc->curr;
-      alloc->curr->nextPage = page;
+      page->header.prevPage = alloc->curr;
+      alloc->curr->header.nextPage = page;
       alloc->curr = page;
    }
    //bump
-   --page->rem;
-   tile = page->curr++;
+   --page->header.rem;
+   tile = page->header.curr++;
    //return
    return tile;
 }
@@ -54,11 +56,9 @@ ims_TilePage* ims_TilePage_new() {
    //initialize header
    avail = pageSize - (int)sizeof( ims_TilePageHeader );
    elems = avail / (int)sizeof( ims_Tile );
-   page->header = ims_TilePageHeader{
-      .pageSize = pageSize,
-      .rem = elems,
-      .curr = page->tiles
-   };
+   page->header.pageSize = pageSize;
+   page->header.rem = elems;
+   page->header.curr = page->tiles;
    //return
    return page;
 }
@@ -66,7 +66,7 @@ ims_TilePage* ims_TilePage_new() {
 int ims_Game_handleInput( ims_Game* game, ims_Input input ) {
    //var decls
    ims_Tile* tile;
-   ims_Tile* it;
+   ims_Tile** it;
    int i;
    //asserts
    assert( game );
@@ -133,7 +133,7 @@ int ims_Game_revealTile( ims_Game* game, ims_Tile* tile ) {
       //increment number of revealed tiles
       pthread_mutex_lock( &game->tcm );
       game->revTileCount++;
-      pthread_mutex_release( &game->tcm );
+      pthread_mutex_unlock( &game->tcm );
    }
    else { //user opened a tile with no bordering mines
       //claim mutex
@@ -150,7 +150,7 @@ int ims_Game_revealTile( ims_Game* game, ims_Tile* tile ) {
 int ims_TileQueue_push( ims_TileQueue* queue, ims_Tile* tile ) {
    //check that there is space left
    if ( queue->cap == queue->len ) {
-      ims_TileQueue_realloc( game );
+      ims_TileQueue_realloc( queue );
    }
    //push
    queue->base[ queue->end++ ] = tile;

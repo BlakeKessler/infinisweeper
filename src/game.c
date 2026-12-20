@@ -5,10 +5,35 @@
 
 #include <unistd.h>
 #include <sys/mman.h>
+#include <pthread.h>
+#include <stdlib.h>
 #include <errno.h>
 #include <string.h>
 
 #include <assert.h>
+
+const static i8 OFFSET_MAP_X[] = {
+   [ IMS_INPUT_MV_RIGHT      ] =  1,
+   [ IMS_INPUT_MV_UP_RIGHT   ] =  1,
+   [ IMS_INPUT_MV_UP         ] =  0,
+   [ IMS_INPUT_MV_UP_LEFT    ] = -1,
+   [ IMS_INPUT_MV_LEFT       ] = -1,
+   [ IMS_INPUT_MV_DOWN_LEFT  ] = -1,
+   [ IMS_INPUT_MV_DOWN       ] =  0,
+   [ IMS_INPUT_MV_DOWN_RIGHT ] =  1
+};
+const static i8 OFFSET_MAP_Y[] = {
+   [ IMS_INPUT_MV_RIGHT      ] =  0,
+   [ IMS_INPUT_MV_UP_RIGHT   ] =  1,
+   [ IMS_INPUT_MV_UP         ] =  1,
+   [ IMS_INPUT_MV_UP_LEFT    ] =  1,
+   [ IMS_INPUT_MV_LEFT       ] =  0,
+   [ IMS_INPUT_MV_DOWN_LEFT  ] = -1,
+   [ IMS_INPUT_MV_DOWN       ] = -1,
+   [ IMS_INPUT_MV_DOWN_RIGHT ] = -1
+};
+
+void* zqThreadFn( void* );
 
 ims_Tile* ims_TileAlloc_alloc( ims_TileAlloc* alloc ) {
    //var decls
@@ -63,16 +88,59 @@ ims_TilePage* ims_TilePage_new() {
    return page;
 }
 
+int ims_Game_init( ims_Game* game, u32 threadCount, u64 seed, float propMine, int prio /*for pthread_setschedprio*/ ) {
+   //var decls
+   pthread_t* tidIt;
+   int res;
+   int i;
+
+   //status
+   game->live = 1;
+   game->revTileCount = 0;
+   pthread_mutex_init( &game->tcm, 0 );
+
+   game->seed = seed;
+   game->mineThreshold = (u64)( propMine * IMS_RNG_MAX );
+   //zero queue
+   game->zeroQueue;
+   pthread_mutex_init( &game->zqMutex, 0 );
+   pthread_cond_init( &game->zqCond, 0 );
+   //tile allocator
+   game->alloc;
+   //threads
+   game->threadCount = threadCount;
+   game->threadPrio = prio;
+   tidIt = malloc( threadCount * sizeof( pthread_t ) );
+   if ( !tidIt ) { TODO; }
+   game->threads = tidIt;
+   i = threadCount;
+   while ( i-- ) {
+      res = pthread_create( tidIt, 0, &zqThreadFn, 0 );
+      if ( res ) { TODO; }
+      res = pthread_setschedprio( *tidIt, prio );
+      if ( res ) { TODO; }
+      ++tidIt;
+   }
+   //fds
+   game-> infd = STDIN_FILENO;
+   game->outfd = STDOUT_FILENO;
+}
+
 int ims_Game_handleInput( ims_Game* game, ims_Input input ) {
    //var decls
    ims_Tile* tile;
    ims_Tile** it;
    int i;
+   i8 dx;
+   i8 dy;
+   i64 vdx;
+   i64 vdy;
    //asserts
    assert( game );
    //input handler
    switch ( input ) {
       case IMS_INPUT_NULL:
+         TODO;
       case IMS_INPUT_MV_RIGHT     :
       case IMS_INPUT_MV_UP_RIGHT  :
       case IMS_INPUT_MV_UP        :
@@ -81,9 +149,27 @@ int ims_Game_handleInput( ims_Game* game, ims_Input input ) {
       case IMS_INPUT_MV_DOWN_LEFT :
       case IMS_INPUT_MV_DOWN      :
       case IMS_INPUT_MV_DOWN_RIGHT:
-         TODO;
+         //calculate changes
+         tile = game->curr->borders[ input ];
+         dx = OFFSET_MAP_X[ input ];
+         dy = OFFSET_MAP_Y[ input ];
+         //make changes
+         game->curr = tile;
+         game->pos.x += dx;
+         game->pos.y += dy;
+         //upate view
+         vdx = game->pos.x - game->view.x;
+         vdy = game->pos.y - game->view.y;
+         if ( vdx * dx > game->view.m ) {
+            game->view.x += dx;
+         }
+         if ( vdy * dy > game->view.m ) {
+            game->view.y += dy;
+         }
+         //break
+         break;
       case IMS_INPUT_OPEN: //try to open a tile
-         if ( !game->live ) { break; }
+         if ( !game->live ) { break; } //cant open tiles in a dead game
          tile = game->curr;
          switch ( tile->state ) {
             case IMS_TILE_STATE_HIDDEN:
@@ -112,6 +198,20 @@ int ims_Game_handleInput( ims_Game* game, ims_Input input ) {
          }
          break;
       case IMS_INPUT_FLAG:
+         if ( !game->live ) { break; } //cant open tiles in a dead game
+         tile = game->curr;
+         switch ( tile->state ) {
+            case IMS_TILE_STATE_HIDDEN: //flagging a hidden tile flags it
+               ims_Game_flagTile( game, tile );
+               break;
+            case IMS_TILE_STATE_MARKED: //flagging a marked tile unflags it
+               ims_Game_unflagTile( game, tile );
+               break;
+            case IMS_TILE_STATE_REVEAL: //cant flag revealed tiles
+               break;
+            case IMS_TILE_STATE_REVBDR: //cant flag revealed tiles
+               break;
+         }
       case IMS_INPUT_RESTART:
       case IMS_INPUT_QUIT:
       case IMS_INPUT_SAVE:
@@ -146,10 +246,44 @@ int ims_Game_revealTile( ims_Game* game, ims_Tile* tile ) {
    //return
    return 0;
 }
+int ims_Game_flagTile( ims_Game* game, ims_Tile* tile ) {
+   ims_Tile** it;
+   int i;
+   //asserts
+   assert( game );
+   assert( tile );
+   assert( tile->state == IMS_TILE_STATE_HIDDEN );
+   //mark tile
+   tile->state = IMS_TILE_STATE_MARKED;
+   //increment neighboring flag counts
+   it = tile->borders;
+   i = 8;
+   while ( i-- ) {
+      ( *it )->flags++;
+      ++it;
+   }
+}
+int ims_Game_unflagTile( ims_Game* game, ims_Tile* tile ) {
+   ims_Tile** it;
+   int i;
+   //asserts
+   assert( game );
+   assert( tile );
+   assert( tile->state == IMS_TILE_STATE_MARKED );
+   //mark tile
+   tile->state = IMS_TILE_STATE_HIDDEN;
+   //increment neighboring flag counts
+   it = tile->borders;
+   i = 8;
+   while ( i-- ) {
+      ( *it )->flags--;
+      ++it;
+   }
+}
 
 int ims_TileQueue_push( ims_TileQueue* queue, ims_Tile* tile ) {
    //check that there is space left
-   if ( queue->cap == queue->len ) {
+   if ( queue->len >= queue->cap ) {
       ims_TileQueue_realloc( queue );
    }
    //push
@@ -239,7 +373,8 @@ int ims_TileQueue_realloc( ims_TileQueue* queue ) {
       return 0;
    }
    
-   TODO;
+   //everything failed
+   return -1;
 }
 int ims_TileQueue_makeContig( ims_TileQueue* queue ) {
    //var decls
@@ -288,6 +423,38 @@ u64 rapid_mix( u64 a, u64 b ) {
 }
 u64 rand64_3( u64 seed, u64 secret1, u64 secret2 ) {
    return seed ^ rapid_mix( seed ^ secret2, secret1 );
+}
+
+void* zqThreadFn( void* p ) {
+   //var decls
+   ims_Game* game = p;
+   ims_Tile* tile;
+   int res;
+   //core loop
+   while ( game->live || game->zeroQueue.len ) {
+      //lock mutex
+      res = pthread_mutex_lock( &game->zqMutex );
+      if ( res ) { TODO; }
+      //wait for condition to be signalled (can't fail, so no error checking needed)
+      pthread_cond_wait( &game->zqCond, &game->zqMutex );
+      
+      //pop tile from the queue
+      tile = ims_TileQueue_pop( &game->zeroQueue );
+      if ( !tile ) { TODO; }
+      //re-emit signal if it is not empty (can't fail, so no error checking needed)
+      if ( game->zeroQueue.len ) {
+         pthread_cond_signal( &game->zqCond );
+      }
+      //release mutex if it is empty (pthread_cond_wait claims it when it returns)
+      else {
+         res = pthread_mutex_unlock( &game->zqMutex );
+         if ( !res ) { TODO; }
+      }
+      //process tile
+      TODO;
+   }
+   //return
+   return 0;
 }
 
 #endif

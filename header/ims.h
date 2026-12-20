@@ -56,6 +56,28 @@ typedef i8 ims_Input;
 #define IMS_TILE_STATE_REVEAL 2
 #define IMS_TILE_STATE_REVBDR 3 //reveal on border of visible area
 
+#define IMS_COLOR_BG 49
+#define IMS_COLOR_LINES 37
+#define IMS_COLOR_1 94 //blue
+#define IMS_COLOR_2 32 //green
+#define IMS_COLOR_3 91 //red
+#define IMS_COLOR_4 34 //dark blue
+#define IMS_COLOR_5 31 //maroon
+#define IMS_COLOR_6 36 //cyan
+#define IMS_COLOR_7 30 //black
+#define IMS_COLOR_8 90 //grey
+
+#define IMS_CHAR_LINE_CROSS "┼" //E2 94 BC
+#define IMS_CHAR_LINE_VERTI "│" //E2 94 82
+#define IMS_CHAR_LINE_HORIZ "─" //E2 94 80
+
+#define IMS_TILE_SIZE_X 2
+#define IMS_TILE_SIZE_Y 2
+#define IMS_HUD_SIZE_X 0 //placeholder values
+#define IMS_HUD_SIZE_Y 0 //placeholder values
+
+#define IMS_RNG_MAX ( ~0ull )
+
 struct ims_Tile {
    ims_Tile* borders[8]; //right, up-right, right, ...
    u8 mines : 4; //number of bordering mines (or ~0 if the tile is a mine)
@@ -85,6 +107,9 @@ struct ims_Game {
    struct {
       i64 x; //x coordinate of the center of the screen
       i64 y; //y coordinate of the center of the screen
+      i32 h; //screen height
+      i32 w; //screen width
+      u32 m; //margin
    } view;
    u8 live : 1; //is the player alive
    u64 revTileCount; //number of revealed tiles
@@ -102,6 +127,7 @@ struct ims_Game {
    ims_TileAlloc alloc; //tile allocator
    pthread_t* threads;
    u32 threadCount;
+   int threadPrio;
 
    int  infd; //input file descriptor
    int outfd; //output file descriptor
@@ -122,9 +148,14 @@ struct ims_TilePage { //header-prefixed vector of tiles used as a bump allocator
 int ims_Game_init( ims_Game*, u32 threadCount, u64 seed, float propMine, int prio /*for pthread_setschedprio*/ );
 int ims_Game_free( ims_Game* );
 int ims_Game_revealTile( ims_Game*, ims_Tile* );
+int ims_Game_flagTile( ims_Game*, ims_Tile* );
+int ims_Game_unflagTile( ims_Game*, ims_Tile* );
 ims_Tile* ims_Game_getTileAbs( ims_Game*, i64 x, i64 y ); //get tile by absolute position
 ims_Tile* ims_Game_getTileRel( ims_Game*, i64 x, i64 y ); //get tile by relative position (offeset from curr)
 int ims_Game_handleInput( ims_Game*, ims_Input );
+
+int ims_View_init( ims_Game*, i32 margin );
+int ims_View_render( ims_Game* );
 
 int ims_TileQueue_push( ims_TileQueue*, ims_Tile* );
 ims_Tile* ims_TileQueue_pop( ims_TileQueue* );

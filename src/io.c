@@ -10,11 +10,11 @@
 #include <signal.h>
 #include <sys/ioctl.h>
 
-#define TERM_STATUS_UNINIT 0
-#define TERM_STATUS_INIT 1
-#define TERM_STATUS_PLAY 2
-#define TERM_STATUS_SUSP 3
-#define TERM_STATUS_EXIT 4
+#define IMS_TERM_STATUS_UNINIT 0
+#define IMS_TERM_STATUS_INIT 1
+#define IMS_TERM_STATUS_PLAY 2
+#define IMS_TERM_STATUS_SUSP 3
+#define IMS_TERM_STATUS_EXIT 4
 static struct {
    //current status
    int status;
@@ -22,7 +22,7 @@ static struct {
    struct termios gameStdin;
    //termios state before initialization (to be restore atexit)
    struct termios savedStdin;
-} termState = { .status = TERM_STATUS_UNINIT };
+} termState = { .status = IMS_TERM_STATUS_UNINIT };
 
 void cleanupAtExit();
 void termStateSigHandler( int );
@@ -50,9 +50,9 @@ int terminalSetState() { //assumes termState variables have already been initial
    return 0;
 }
 void cleanupAtExit() {
-   if ( termState.status && termState.status != TERM_STATUS_EXIT ) {
+   if ( termState.status && termState.status != IMS_TERM_STATUS_EXIT ) {
       terminalRestoreState();
-      termState.status = TERM_STATUS_EXIT;
+      termState.status = IMS_TERM_STATUS_EXIT;
    }
 }
 void termStateSigHandler( int sig ) {
@@ -60,7 +60,7 @@ void termStateSigHandler( int sig ) {
    int res;
    struct sigaction act;
    //short-circuit if the terminal state has not been initialized
-   if ( termState.status == TERM_STATUS_UNINIT ) {
+   if ( termState.status == IMS_TERM_STATUS_UNINIT ) {
       return;
    }
    //handle signal
@@ -88,7 +88,7 @@ void termStateSigHandler( int sig ) {
          res = terminalRestoreState();
          if ( res ) { TODO; }
          //set terminal status
-         termState.status = TERM_STATUS_SUSP;
+         termState.status = IMS_TERM_STATUS_SUSP;
          //raise SIGSTOP
          res = raise( SIGSTOP );
          if ( res ) { TODO; }
@@ -99,7 +99,7 @@ void termStateSigHandler( int sig ) {
          res = terminalSetState();
          if ( res ) { TODO; }
          //set terminal status
-         termState.status = TERM_STATUS_PLAY;
+         termState.status = IMS_TERM_STATUS_PLAY;
          //break
          break;
    }
@@ -131,7 +131,7 @@ int terminalInitState() {
    res = tcgetattr( STDIN_FILENO, &termState.gameStdin );
    if ( res ) { TODO; }
    termState.gameStdin.c_lflag &= ~( ECHO | ICANON );
-   termState.status = TERM_STATUS_INIT;
+   termState.status = IMS_TERM_STATUS_INIT;
    //set terminal state
    res = terminalSetState();
    if ( res ) { TODO; }

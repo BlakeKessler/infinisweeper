@@ -2,9 +2,10 @@ CC=gcc
 
 srcs=$(wildcard src/*.c)
 objs=$(srcs:src/%.c=build/%.o)
+exe=build/infinisweeper
 
 .PHONY: all
-all: $(objs)
+all: $(objs) $(exe)
 
 .PHONY: clean
 clean:
@@ -12,3 +13,6 @@ clean:
 
 build/%.o : src/%.c
 	$(CC) $^ -c -g -o $@ -I.
+
+$(exe) : $(objs)
+	$(CC) $^ -o $@

@@ -157,11 +157,13 @@ int ims_Game_handleInput( ims_Game*, ims_Input );
 int ims_View_init( ims_Game*, i32 margin );
 int ims_View_render( ims_Game* );
 
+int ims_TileQueue_init( ims_TileQueue* );
 int ims_TileQueue_push( ims_TileQueue*, ims_Tile* );
 ims_Tile* ims_TileQueue_pop( ims_TileQueue* );
 int ims_TileQueue_realloc( ims_TileQueue* );
 int ims_TileQueue_makeContig( ims_TileQueue* );
 
+int ims_TileAlloc_init( ims_TileAlloc* );
 ims_Tile* ims_TileAlloc_alloc( ims_TileAlloc* );
 ims_TilePage* ims_TilePage_new();
 

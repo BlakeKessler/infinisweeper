@@ -1,6 +1,8 @@
 #ifndef IMS_TYPES_H
 #define IMS_TYPES_H
 
+#define _GNU_SOURCE
+
 #include <stdint.h>
 #include <pthread.h>
 
@@ -89,6 +91,7 @@ struct ims_Tile {
 struct ims_TileAlloc { //linked list of tile page nodes
    ims_TilePage* head;
    ims_TilePage* curr;
+   u64 pgsize;
 };
 struct ims_TileQueue {
    ims_Tile** base;
@@ -96,6 +99,7 @@ struct ims_TileQueue {
    u64 len; //number of elements
    u64 begin; //pop index
    u64 end; //push index
+   u64 pgsize;
 };
 struct ims_Game {
    //game data
@@ -165,7 +169,7 @@ int ims_TileQueue_makeContig( ims_TileQueue* );
 
 int ims_TileAlloc_init( ims_TileAlloc* );
 ims_Tile* ims_TileAlloc_alloc( ims_TileAlloc* );
-ims_TilePage* ims_TilePage_new();
+ims_TilePage* ims_TilePage_new( u64 pgsize );
 
 u64 rand64_3( u64, u64, u64 ); //based on rapidhash (rapid_mix and rapid_mum)
 

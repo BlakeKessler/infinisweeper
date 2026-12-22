@@ -36,10 +36,18 @@ const static i8 OFFSET_MAP_Y[] = {
 void* zqThreadFn( void* );
 
 int ims_TileAlloc_init( ims_TileAlloc* alloc ) {
+   //var decls
    ims_TilePage* pageptr;
+   //asserts
    assert( alloc );
-   pageptr = ims_TilePage_new();
+   //get page size
+   alloc->pgsize = getpagesize();
+   //allocate page
+   pageptr = ims_TilePage_new( alloc->pgsize );
    if ( !pageptr ) { return -1; }
+   //initialize list
+   pageptr->header.nextPage = 0;
+   pageptr->header.prevPage = 0;
    alloc->head = pageptr;
    alloc->curr = pageptr;
    return 0;
@@ -58,7 +66,7 @@ ims_Tile* ims_TileAlloc_alloc( ims_TileAlloc* alloc ) {
    }
    else {
       //no space left - allocate a new page
-      page = ims_TilePage_new();
+      page = ims_TilePage_new( alloc->pgsize );
       if ( !page ) { return NULL; }
       //push page to page list
       page->header.prevPage = alloc->curr;
@@ -71,24 +79,23 @@ ims_Tile* ims_TileAlloc_alloc( ims_TileAlloc* alloc ) {
    //return
    return tile;
 }
-ims_TilePage* ims_TilePage_new() {
+ims_TilePage* ims_TilePage_new( u64 pgsize ) {
    ims_TilePage* page;
    int pageSize;
    u32 avail;
    u32 elems;
 
    //allocate page
-   pageSize = getpagesize();
    page = mmap(
       NULL,
-      pageSize,
+      pgsize,
       PROT_READ | PROT_WRITE,
       MAP_SHARED | MAP_ANONYMOUS,
       -1, 0
    );
-   if ( !page ) { return NULL; }
+   if ( page == (void*)-1 ) { return NULL; }
    //initialize header
-   avail = pageSize - (int)sizeof( ims_TilePageHeader );
+   avail = pgsize - (int)sizeof( ims_TilePageHeader );
    elems = avail / (int)sizeof( ims_Tile );
    page->header.pageSize = pageSize;
    page->header.rem = elems;
@@ -98,10 +105,23 @@ ims_TilePage* ims_TilePage_new() {
 }
 
 int ims_TileQueue_init( ims_TileQueue* queue ) {
-
+   //asserts
+   assert( queue );
+   //zero-initialize
+   queue->base  = 0;
+   queue->cap   = 0;
+   queue->len   = 0;
+   queue->begin = 0;
+   queue->end   = 0;
+   //initialize page size
+   queue->pgsize = getpagesize();
+   //use ims_TileQueue_realloc to allocate a page and return
+   return ims_TileQueue_realloc( queue );
 }
 int ims_TileQueue_push( ims_TileQueue* queue, ims_Tile* tile ) {
+   assert( queue );
    assert( queue->base );
+   assert( tile );
    //check that there is space left
    if ( queue->len >= queue->cap ) {
       ims_TileQueue_realloc( queue );
@@ -112,7 +132,50 @@ int ims_TileQueue_push( ims_TileQueue* queue, ims_Tile* tile ) {
    //return
    return 0;
 }
+ims_Tile* ims_TileQueue_pop( ims_TileQueue* queue ) {
+   //var decls
+   ims_Tile* tile;
+   //asserts
+   assert( queue );
+   //checks
+   if ( !queue->len ) { return NULL; }
+   //pop from queue
+   tile = queue->base[ queue->begin ];
+   queue->begin++;
+   queue->len--;
+   //return
+   return tile;
+}
 int ims_TileQueue_realloc( ims_TileQueue* queue ) {
+#ifdef _GNU_SOURCE
+   //var decls
+   void* oldaddr;
+   void* newaddr;
+   u64   oldsize;
+   u64   newsize;
+   u64   oldcap;
+   u64   newcap;
+   u64   pgsize;
+   //asserts
+   assert( queue );
+   assert( queue->base );
+   //get old values
+   oldaddr = queue->base;
+   oldcap = queue->cap;
+   oldsize = oldcap * sizeof( ims_Tile* );
+   pgsize = queue->pgsize;
+   //add a page to the end of the queue
+   newsize = oldsize + pgsize;
+   newcap = newsize / sizeof( ims_Tile* );
+   //reallocate
+   newaddr = mremap( oldaddr, oldsize, newsize, MREMAP_MAYMOVE );
+   if ( newaddr == (void*)-1 ) { return -1; }
+   //update queue
+   queue->base = newaddr;
+   queue->cap = newcap;
+   //return
+   return 0;
+#else
    //var decls
    void* res;
    void* ptr;
@@ -129,7 +192,7 @@ int ims_TileQueue_realloc( ims_TileQueue* queue ) {
 
    //get sizes
    oldsize = queue->cap * sizeof( ims_Tile* );
-   pgsize = getpagesize();
+   pgsize = queue->pgsize;
    elems = pgsize / sizeof( ims_Tile* );
 
    //try to extend the back of the queue
@@ -143,7 +206,7 @@ int ims_TileQueue_realloc( ims_TileQueue* queue ) {
    );
    error = errno;
    //check for success
-   if ( res ) {
+   if ( res != (void*)-1 ) {
       //increase capacity
       queue->cap += elems;
       //return
@@ -163,7 +226,7 @@ int ims_TileQueue_realloc( ims_TileQueue* queue ) {
    );
    error = errno;
    //check for success
-   if ( res ) {
+   if ( res != (void*)-1 ) {
       //move data - TODO: maybe there's a way to do this 
       memmove( res, queue->base, oldsize );
       //update base
@@ -185,7 +248,7 @@ int ims_TileQueue_realloc( ims_TileQueue* queue ) {
       -1, 0
    );
    //check for success
-   if ( res ) {
+   if ( res != (void*)-1 ) {
       //move data
       memcpy( res, queue->base, oldsize );
       //update base
@@ -195,9 +258,9 @@ int ims_TileQueue_realloc( ims_TileQueue* queue ) {
       //return
       return 0;
    }
-   
    //everything failed
    return -1;
+#endif
 }
 int ims_TileQueue_makeContig( ims_TileQueue* queue ) {
    //var decls

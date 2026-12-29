@@ -15,4 +15,4 @@ build/%.o : src/%.c
 	$(CC) $^ -c -g -o $@ -I.
 
 $(exe) : $(objs)
-	$(CC) $^ -o $@
+	$(CC) $^ -lm -o $@
